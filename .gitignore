@@ -1,0 +1,30 @@
+# Next.js
+.next/
+out/
+
+# Dependencies
+node_modules/
+.npm
+
+# Env files
+.env*.local
+.env
+
+# Production
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# AWS
+.aws/
+*.pem
+
+# IDE
+.vscode/
+.idea/

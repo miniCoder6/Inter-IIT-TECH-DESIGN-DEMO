@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String  @id @default(uuid())
+  username String  @unique
+  password String
+  role     String  @default("CL") // "CL", "DCL", "ADMIN", "JUDGE"
+  psId     String? // For judges assigned to a specific PS
+}
+
+model ProblemStatement {
+  id           String   @id @default(uuid())
+  title        String
+  company      String?
+  domain       String
+  description  String
+  maxTeamSize        Int
+  pdfUrl             String?   // Uploaded PS PDF file path
+  coverImageUrl      String?   // Cover/thumbnail image path
+  regDeadline        DateTime
+  subDeadline        DateTime
+  contentionDeadline DateTime?
+  midEvalDeadline    DateTime?  // Only applies to high-prep PSes
+  createdAt          DateTime @default(now())
+}
+
+model Registration {
+  id        String   @id @default(uuid())
+  psId      String
+  iit       String
+  members   String   // JSON stringified array of member details
+  createdAt DateTime @default(now())
+}
+
+model Submission {
+  id                 String    @id @default(uuid())
+  psId               String
+  iit                String
+  fileHash           String?
+  fileUrl            String?
+  initTime           DateTime?
+  completeTime       DateTime?
+  repoUrl            String?
+  presentationUrl    String?
+  notes              String?
+  status             String    @default("PENDING")
+  score              Int?      // Score out of 100
+  feedback           String?
+  createdAt          DateTime  @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  iit       String
+  portal    String
+  action    String
+  details   String
+  timestamp DateTime @default(now())
+}
+
+model Contention {
+  id        String   @id @default(uuid())
+  psId        String
+  iit         String
+  reason      String
+  evidenceUrl String?
+  status      String   @default("PENDING") // PENDING, UNDER_REVIEW, ACCEPTED, REJECTED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ContingentDetails {
+  id                    String   @id @default(uuid())
+  iit                   String   @unique
+  clName                String
+  clEmail               String
+  clPhone               String
+  dclName               String?
+  dclEmail              String?
+  dclPhone              String?
+  totalMembers          Int
+  arrivalDate           DateTime?
+  departureDate         DateTime?
+  accommodationRequired Boolean  @default(false)
+  dietaryReqs           String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model MidEvalSubmission {
+  id              String   @id @default(uuid())
+  psId            String
+  iit             String
+  approachOutline String   // Approach summary
+  progressDemo    String?  // URL to demo video/prototype
+  challenges      String?  // Challenges faced
+  nextSteps       String?  // Roadmap
+  repoUrl         String?  // Current repo state
+  presentationUrl String?  // Slide deck URL
+  status          String   @default("SUBMITTED") // SUBMITTED, UNDER_REVIEW, SCORED
+  midScore        Int?     // Mid eval score out of 100
+  midFeedback     String?  // Judge's feedback
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}

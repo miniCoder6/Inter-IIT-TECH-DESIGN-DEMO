@@ -1,0 +1,157 @@
+# ============================================================
+# AWS Deployment Configuration — Inter IIT Tech Meet
+# ============================================================
+
+# This file describes the AWS infrastructure. 
+# Full CDK stack is in /infrastructure/
+
+# ---- S3 BUCKETS ----
+buckets:
+  frontend:
+    name: interiit-frontend-prod
+    public: false  # Served via CloudFront, not directly
+    versioning: true
+  
+  submissions:
+    name: interiit-submissions-prod
+    public: false
+    encryption: AES256
+    lifecycle:
+      - id: cleanup-incomplete-multipart
+        status: Enabled
+        abortIncompleteMultipartUpload:
+          daysAfterInitiation: 2
+  
+  photos:
+    name: interiit-photos-prod
+    public: false
+    encryption: AES256
+
+# ---- CLOUDFRONT ----
+cloudfront:
+  origins:
+    - s3: interiit-frontend-prod
+  priceClass: PriceClass_200  # US, EU, Asia
+  httpVersion: http2and3
+  defaultCacheBehavior:
+    compress: true
+    viewerProtocolPolicy: redirect-to-https
+  errorPages:
+    - errorCode: 404
+      responsePagePath: /404.html
+      responseCode: 200
+
+# ---- RDS PostgreSQL ----
+rds:
+  engine: aurora-postgresql
+  version: "15.4"
+  instanceClass: db.t3.medium
+  multiAZ: true
+  backupRetention: 7
+  deletionProtection: true
+  vpcSubnets: private
+  storageEncrypted: true
+
+# ---- ECS FARGATE (Next.js backend) ----
+ecs:
+  cluster: interiit-cluster
+  service:
+    taskDefinition:
+      cpu: 512
+      memory: 1024
+      image: ${AWS_ACCOUNT}.dkr.ecr.ap-south-1.amazonaws.com/interiit-app:latest
+      portMappings: [3000]
+    desiredCount: 2
+    autoScaling:
+      minCapacity: 1
+      maxCapacity: 10
+      targetCpuUtilization: 60
+  loadBalancer:
+    type: application
+    https: true
+    certificateArn: arn:aws:acm:ap-south-1:...
+
+# ---- API GATEWAY WEBSOCKET (Contentions) ----
+apiGateway:
+  type: WEBSOCKET
+  routeSelectionExpression: "$request.body.action"
+  stages: [prod]
+  integrations:
+    - route: $connect
+      lambda: websocket-connect
+    - route: $disconnect
+      lambda: websocket-disconnect
+    - route: contention
+      lambda: websocket-contention
+
+# ---- ELASTICACHE REDIS ----
+elasticache:
+  engine: redis
+  version: "7.0"
+  nodeType: cache.t3.micro
+  numShards: 1
+  multiAZ: true
+  vpcSubnets: private
+
+# ---- LAMBDA FUNCTIONS ----
+lambdas:
+  - name: websocket-connect
+    handler: dist/lambdas/ws-connect.handler
+    runtime: nodejs20.x
+    memory: 256
+    timeout: 30
+  
+  - name: websocket-disconnect
+    handler: dist/lambdas/ws-disconnect.handler
+    runtime: nodejs20.x
+    memory: 256
+    timeout: 30
+  
+  - name: leaderboard-sync
+    handler: dist/lambdas/leaderboard.handler
+    runtime: nodejs20.x
+    memory: 512
+    timeout: 60
+    schedule: rate(5 minutes)
+  
+  - name: submission-verify
+    handler: dist/lambdas/submission-verify.handler
+    runtime: nodejs20.x
+    memory: 512
+    timeout: 300
+
+# ---- IAM POLICIES ----
+iam:
+  adminGroup:
+    policies:
+      - AdministratorAccess  # Only 2 core developers
+  appRole:
+    policies:
+      - s3:GetObject (photos bucket)
+      - s3:PutObject (submissions bucket)
+      - s3:CreateMultipartUpload
+      - rds-db:connect
+      - kms:Sign (JWT signing key)
+      - ses:SendEmail
+  readReplicaRole:
+    policies:
+      - rds-db:connect (read-replica only)
+      - s3:GetObject (photos bucket, presigned URL generation)
+
+# ---- CLOUDTRAIL (Audit Logging) ----
+cloudtrail:
+  s3DataEvents: true
+  managementEvents: true
+  logFileValidation: true
+  isMultiRegionTrail: true
+  cloudwatchLogGroup: /interiit/cloudtrail
+
+# ---- WAF (DDoS Protection) ----
+waf:
+  scope: CLOUDFRONT
+  rules:
+    - AWSManagedRulesCommonRuleSet
+    - AWSManagedRulesKnownBadInputsRuleSet
+    - RateLimitRule:
+        limit: 2000
+        evaluationWindow: 300  # 5 min
