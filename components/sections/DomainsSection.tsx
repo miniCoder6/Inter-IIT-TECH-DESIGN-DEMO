@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Zap, Target, Layers, Feather, FlaskConical, ArrowRight } from 'lucide-react';
+import prisma from '@/lib/db';
 
-const domains = [
+const baseDomains = [
   {
     id: 'high-prep',
     name: 'High Prep',
@@ -10,10 +11,8 @@ const domains = [
     color: '#FF6B35',
     glowColor: 'rgba(255,107,53,0.15)',
     borderColor: 'rgba(255,107,53,0.3)',
-    description:
-      'Intensive preparation required. These problem statements demand deep technical expertise, weeks of groundwork, and collaborative engineering.',
+    description: 'Intensive preparation required. These problem statements demand deep technical expertise, weeks of groundwork, and collaborative engineering.',
     tags: ['Systems Design', 'ML/AI', 'Hardware'],
-    count: '—',
   },
   {
     id: 'mid-prep',
@@ -23,10 +22,8 @@ const domains = [
     color: '#E8C547',
     glowColor: 'rgba(232,197,71,0.15)',
     borderColor: 'rgba(232,197,71,0.3)',
-    description:
-      'Balanced between exploration and execution. Requires moderate preparation with strong domain knowledge and team coordination.',
+    description: 'Balanced between exploration and execution. Requires moderate preparation with strong domain knowledge and team coordination.',
     tags: ['Software', 'Data Analysis', 'Robotics'],
-    count: '—',
   },
   {
     id: 'low-prep',
@@ -36,10 +33,8 @@ const domains = [
     color: '#3ABEFF',
     glowColor: 'rgba(58,190,255,0.15)',
     borderColor: 'rgba(58,190,255,0.3)',
-    description:
-      'Quick turnaround problems focusing on raw analytical ability and creative problem-solving within tight deadlines.',
+    description: 'Quick turnaround problems focusing on raw analytical ability and creative problem-solving within tight deadlines.',
     tags: ['Analytics', 'Optimization', 'Logic'],
-    count: '—',
   },
   {
     id: 'no-prep',
@@ -49,10 +44,8 @@ const domains = [
     color: '#A78BFA',
     glowColor: 'rgba(167,139,250,0.15)',
     borderColor: 'rgba(167,139,250,0.3)',
-    description:
-      'Pure on-the-spot challenges. Test your instincts, lateral thinking, and ability to solve under zero prior knowledge.',
+    description: 'Pure on-the-spot challenges. Test your instincts, lateral thinking, and ability to solve under zero prior knowledge.',
     tags: ['Hackathon', 'On-Spot', 'Creative'],
-    count: '—',
   },
   {
     id: 'research',
@@ -62,14 +55,21 @@ const domains = [
     color: '#34D399',
     glowColor: 'rgba(52,211,153,0.15)',
     borderColor: 'rgba(52,211,153,0.3)',
-    description:
-      'Academic research challenges bridging theoretical knowledge with practical innovation across cutting-edge domains.',
+    description: 'Academic research challenges bridging theoretical knowledge with practical innovation across cutting-edge domains.',
     tags: ['Research', 'Paper', 'Innovation'],
-    count: '—',
   },
 ];
 
-export default function DomainsSection() {
+export default async function DomainsSection() {
+  const totalPS = await prisma.problemStatement.count();
+  const isTentative = totalPS === 0;
+
+  // We can also fetch counts for each domain if we want
+  const domainsWithCounts = await Promise.all(baseDomains.map(async (domain) => {
+    const count = isTentative ? 'Tentative' : await prisma.problemStatement.count({ where: { domain: domain.id } });
+    return { ...domain, count };
+  }));
+
   return (
     <section className="relative py-24 bg-deep overflow-hidden">
       {/* Separator lines */}
@@ -81,7 +81,7 @@ export default function DomainsSection() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
           <div>
             <div className="font-mono text-[10px] text-accent uppercase tracking-[0.3em] mb-3">
-              ◈ Competition Domains ◈
+              ◈ {isTentative ? 'Tentative Domains' : 'Competition Domains'} ◈
             </div>
             <h2 className="section-title">
               Five Battlegrounds.
@@ -102,7 +102,7 @@ export default function DomainsSection() {
       {/* Domain cards */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {domains.map((domain) => {
+          {domainsWithCounts.map((domain) => {
             const Icon = domain.icon;
             return (
               <Link
@@ -165,7 +165,7 @@ export default function DomainsSection() {
                 <div className="flex items-center justify-between pt-3 border-t border-border/50">
                   <span className="font-mono text-[10px] text-muted">Problem Statements</span>
                   <span
-                    className="font-mono text-sm font-bold"
+                    className={`font-mono ${isTentative ? 'text-[10px] uppercase tracking-widest' : 'text-sm font-bold'}`}
                     style={{ color: domain.color }}
                   >
                     {domain.count}

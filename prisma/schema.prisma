@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -110,3 +110,10 @@ model MidEvalSubmission {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
+
+model Setting {
+  key       String   @id
+  value     String   // Store JSON stringified data
+  updatedAt DateTime @updatedAt
+}
+

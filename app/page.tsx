@@ -1,5 +1,5 @@
 import HeroSection from '@/components/sections/HeroSection';
-import CountdownSection from '@/components/sections/CountdownSection';
+import TimelineSection from '@/components/sections/TimelineSection';
 import DomainsSection from '@/components/sections/DomainsSection';
 import StatsSection from '@/components/sections/StatsSection';
 import AboutSection from '@/components/sections/AboutSection';
@@ -8,7 +8,7 @@ export default function Home() {
   return (
     <>
       <HeroSection />
-      <CountdownSection />
+      <TimelineSection />
       <StatsSection />
       <DomainsSection />
       <AboutSection />

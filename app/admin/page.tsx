@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard, FileText, Upload, BarChart2, AlertCircle,
   Download, Plus, LogOut, Shield, Trash2, Edit, Activity, Key, Search, Filter, Server, CheckCircle, Users as UsersIcon, File as FileIcon,
-  XCircle, Clock, MapPin, Phone, Mail, Calendar, Home, Image as ImageIcon, X
+  XCircle, Clock, MapPin, Phone, Mail, Calendar, Home, Image as ImageIcon, X, Settings
 } from 'lucide-react';
 
 const DOMAINS = [
@@ -18,12 +18,13 @@ const DOMAINS = [
 
 export default function AdminPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<'dashboard' | 'ps' | 'users' | 'contingents' | 'contentions' | 'logs' | 'mideval'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'ps' | 'users' | 'contingents' | 'contentions' | 'logs' | 'mideval' | 'settings'>('dashboard');
   const [psList, setPsList] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<any[]>([]);
   const [logsList, setLogsList] = useState<any[]>([]);
   const [contentions, setContentions] = useState<any[]>([]);
   const [contingentDetails, setContingentDetails] = useState<any[]>([]);
+  const [timelineSettings, setTimelineSettings] = useState<any[]>([]);
   const [showAddPS, setShowAddPS] = useState(false);
   const [showEditPS, setShowEditPS] = useState(false);
   const [showAddUser, setShowAddUser] = useState(false);
@@ -110,6 +111,21 @@ export default function AdminPage() {
     } catch {}
   }, []);
 
+  const fetchSettings = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/settings', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        const tl = data.find((s: any) => s.key === 'ps_timeline');
+        if (tl && tl.value) {
+          try {
+            setTimelineSettings(JSON.parse(tl.value));
+          } catch (e) {}
+        }
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     fetch('/api/auth/me', { credentials: 'include' })
       .then(r => { if (!r.ok) { window.location.href = '/login'; throw new Error(); } return r.json(); })
@@ -118,8 +134,8 @@ export default function AdminPage() {
         if (d.role !== 'ADMIN') { window.location.href = '/login'; return; }
       })
       .catch(() => { window.location.href = '/login'; });
-    fetchPS(); fetchUsers(); fetchLogs(); fetchContentions(); fetchContingentDetails(); fetchMidEvals();
-  }, [fetchPS, fetchUsers, fetchLogs, fetchContentions, fetchContingentDetails, fetchMidEvals]);
+    fetchPS(); fetchUsers(); fetchLogs(); fetchContentions(); fetchContingentDetails(); fetchMidEvals(); fetchSettings();
+  }, [fetchPS, fetchUsers, fetchLogs, fetchContentions, fetchContingentDetails, fetchMidEvals, fetchSettings]);
 
   // Live polling for contentions
   useEffect(() => {
@@ -348,6 +364,28 @@ export default function AdminPage() {
   const uniquePortals = Array.from(new Set(logsList.map(l => l.portal)));
   const uniqueActions = Array.from(new Set(logsList.map(l => l.action.startsWith('UI_INTERACTION:') ? 'UI_INTERACTION' : l.action)));
 
+  const handleSaveTimeline = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ key: 'ps_timeline', value: timelineSettings })
+      });
+      if (res.ok) {
+        setMsg('Timeline saved successfully. It is now live on the home page.');
+        fetchSettings();
+      } else {
+        setMsg('Failed to save timeline.');
+      }
+    } catch {
+      setMsg('Network error while saving timeline.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const tabs = [
     { id: 'dashboard', label: 'Data & Exports', icon: LayoutDashboard },
     { id: 'ps', label: 'PS Management', icon: FileText },
@@ -356,6 +394,7 @@ export default function AdminPage() {
     { id: 'mideval', label: 'Mid Evaluations', icon: BarChart2 },
     { id: 'contentions', label: 'Live Contentions', icon: AlertCircle },
     { id: 'logs', label: 'Audit Logs', icon: Activity },
+    { id: 'settings', label: 'Site Config', icon: Settings },
   ] as const;
 
   const inputCls = 'w-full bg-void border border-border rounded-md px-4 py-2.5 text-sm text-text-primary focus:border-accent focus:outline-none transition-colors';
@@ -1234,6 +1273,69 @@ export default function AdminPage() {
                   ) : 'Update PS Config'}
                 </button>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Settings / Site Config */}
+      {tab === 'settings' && (
+        <div>
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h1 className="font-display text-2xl font-bold mb-1">Site Configuration</h1>
+              <p className="text-text-muted text-sm font-mono">Manage global settings like the PS Release Timeline</p>
+            </div>
+            <button onClick={handleSaveTimeline} disabled={loading} className="btn-primary flex items-center gap-2">
+              <CheckCircle size={14} /> {loading ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+          
+          <div className="bg-panel border border-border rounded-md p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-bold flex items-center gap-2"><Clock size={16} className="text-accent" /> PS Release Timelines</h2>
+              <button onClick={() => setTimelineSettings([...timelineSettings, { phase: `${timelineSettings.length + 1}`, date: '', title: '', desc: '', status: 'upcoming' }])} className="text-xs font-mono text-accent hover:underline flex items-center gap-1">
+                <Plus size={12} /> Add Phase
+              </button>
+            </div>
+            
+            <div className="space-y-4">
+              {timelineSettings.map((tl, i) => (
+                <div key={i} className="border border-border/50 bg-void rounded p-4 relative">
+                  <button onClick={() => setTimelineSettings(timelineSettings.filter((_, idx) => idx !== i))} className="absolute top-2 right-2 text-text-muted hover:text-red-400">
+                    <X size={14} />
+                  </button>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Phase Number</label>
+                      <input type="text" value={tl.phase} onChange={e => { const newTl = [...timelineSettings]; newTl[i].phase = e.target.value; setTimelineSettings(newTl); }} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Date</label>
+                      <input type="text" value={tl.date} onChange={e => { const newTl = [...timelineSettings]; newTl[i].date = e.target.value; setTimelineSettings(newTl); }} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Title</label>
+                      <input type="text" value={tl.title} onChange={e => { const newTl = [...timelineSettings]; newTl[i].title = e.target.value; setTimelineSettings(newTl); }} className={inputCls} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-mono text-text-muted mb-1">Status</label>
+                      <select value={tl.status} onChange={e => { const newTl = [...timelineSettings]; newTl[i].status = e.target.value; setTimelineSettings(newTl); }} className={inputCls}>
+                        <option value="upcoming">Upcoming</option>
+                        <option value="active">Active</option>
+                        <option value="done">Completed</option>
+                      </select>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-mono text-text-muted mb-1">Description</label>
+                      <textarea value={tl.desc} onChange={e => { const newTl = [...timelineSettings]; newTl[i].desc = e.target.value; setTimelineSettings(newTl); }} className={inputCls} rows={2} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {timelineSettings.length === 0 && (
+                <div className="text-center text-text-muted py-6 font-mono text-xs border border-dashed border-border rounded">No timeline phases configured. Home page will show "to be updated soon".</div>
+              )}
             </div>
           </div>
         </div>
